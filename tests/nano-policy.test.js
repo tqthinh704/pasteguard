@@ -16,7 +16,7 @@ test('accepts exact UTF-16 ranges in bare or singly fenced JSON', () => {
   }
 });
 
-test('rejects wrong, fractional, out-of-range, and substituted offsets and invalid types', () => {
+test('re-anchors verbatim quotes when model offsets are wrong; rejects hallucinated text and invalid types', () => {
   const result = parseNanoSpans(encode(
     entity,
     { ...entity, end: 14 },
@@ -28,15 +28,18 @@ test('rejects wrong, fractional, out-of-range, and substituted offsets and inval
     { ...entity, type: 'SECRET' },
     { ...entity, type: 'CUSTOMER' },
   ), input, ['PERSON']);
-  assert.equal(result.rejected, 8);
-  assert.equal(result.spans.length, 1);
+  assert.equal(result.rejected, 3);
+  assert.deepEqual(result.spans, [{ start: 3, end: 15, type: 'PERSON', source: 'nano', confidence: 'high' }]);
 });
 
-test('zero-pair offset sentinel accepts only uniquely anchored verbatim quotes', () => {
+test('anchors quotes without offsets and redacts every occurrence', () => {
   const json = encode({ ...entity, start: 0, end: 0 });
   assert.equal(parseNanoSpans(json, input).spans[0].start, 3);
-  assert.equal(parseNanoSpans(json, 'Mina Example and Mina Example').rejected, 1);
+  const twice = parseNanoSpans(json, 'Mina Example and Mina Example');
+  assert.deepEqual(twice.spans.map(s => [s.start, s.end]), [[0, 12], [17, 29]]);
   assert.equal(parseNanoSpans(json, 'Nobody here').rejected, 1);
+  const quoted = parseNanoSpans(encode({ type: 'PERSON', text: '"Mina Example".' }), input);
+  assert.equal(quoted.spans[0].start, 3);
 });
 
 test('rejects prose-wrapped JSON, unexpected roots, and oversized span arrays', () => {
