@@ -1,0 +1,7 @@
+.docs/
+node_modules/
+firebase-config.js
+.firebase/
+.firebaserc
+firebase-debug*.log
+

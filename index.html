@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Redact credentials and personal data on your device before asking Gemini.">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#101719">
+  <title>PasteGuard · Private paste, cloud answers</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">[ ]</span>PasteGuard</a>
+      <span class="event">#BuildHybridAI</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <h1 id="title">Private paste. <em>Cloud answers.</em></h1>
+        <p>Redact sensitive details on this device, then review exactly what Gemini will see.</p>
+      </div>
+      <div class="device-box">
+        <div class="device-line">
+          <strong>Gemini Nano</strong>
+          <span id="nano-status" class="status-pill" role="status">Checking…</span>
+        </div>
+        <div class="device-actions">
+          <button id="enable-nano" type="button" class="link-button" hidden>Enable Gemini Nano</button>
+          <details class="nano-help">
+            <summary>Device setup</summary>
+            <p>Use desktop Chrome 139+ on HTTPS or localhost. Enable <code>chrome://flags/#prompt-api-for-gemini-nano-multimodal-input</code> if needed, then restart Chrome. Eligible devices may need to download the model first. The regex scan works on its own.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <div id="setup" class="setup" role="status">Checking Firebase setup…</div>
+    <noscript><p class="setup">Enable JavaScript to run the local redaction scan.</p></noscript>
+    <div class="workspace">
+      <section class="card" aria-labelledby="input-title">
+        <header class="card-head">
+          <h2 id="input-title">Compose</h2>
+          <button id="clear" class="link-button muted" type="button">Clear</button>
+        </header>
+        <div class="card-content compose">
+          <div class="examples" aria-label="Fake sample inputs">
+            <span>Try a sample</span>
+            <button type="button" data-sample="log">Server log</button>
+            <button type="button" data-sample="email">Support email</button>
+            <button type="button" data-sample="contract">Contract</button>
+          </div>
+          <label for="paste">Pasted text</label>
+          <textarea id="paste" rows="6" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Paste a log, email, or document…" aria-describedby="length"></textarea>
+          <label for="question">Question for Gemini</label>
+          <textarea id="question" rows="2" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="What would you like to know?" aria-describedby="length"></textarea>
+          <div class="actions">
+            <button type="button" id="scan" class="button primary" disabled>Scan on this device</button>
+            <span id="length" class="metadata">0 / 6,000 characters</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="review-title">
+        <header class="card-head">
+          <h2 id="review-title">Review redactions</h2>
+          <span class="tag">On device</span>
+        </header>
+        <div class="card-content review">
+          <p id="scan-status" class="message" role="status">Scan your text to preview the redactions.</p>
+          <div id="preview" class="preview empty" tabindex="0" aria-label="Reviewed text and question">Your review will appear here.</div>
+          <label class="check"><input id="matches" type="checkbox" disabled> Show original matches locally</label>
+          <p class="hint">Review both fields for sensitive details the scan may have missed.</p>
+          <div class="actions">
+            <button id="send" class="button secondary" type="button" disabled>Send reviewed prompt</button>
+            <span id="model" class="metadata">Cloud setup pending</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="workspace output">
+      <section class="card" aria-labelledby="payload-title">
+        <header class="card-head">
+          <h2 id="payload-title">What left this device</h2>
+          <span id="payload-state" class="tag">Nothing sent</span>
+        </header>
+        <details id="payload-details" class="payload-details">
+          <summary id="payload-summary">Exact Gemini prompt</summary>
+          <pre id="payload" class="payload" tabindex="0">Scan to see the exact prompt before you send it.</pre>
+        </details>
+        <div id="sent-note" class="sent-note metadata" hidden></div>
+      </section>
+      <section class="card" aria-labelledby="answer-title">
+        <header class="card-head">
+          <h2 id="answer-title">Gemini answer</h2>
+          <label class="check"><input id="restore" type="checkbox" disabled> Restore locally</label>
+        </header>
+        <p id="answer-status" class="sr-only" role="status"></p>
+        <pre id="answer" class="answer">The raw cloud answer will appear here.</pre>
+      </section>
+    </div>
+    <footer class="footer">
+      <span>Firebase AI Logic · Gemini Nano + cloud Gemini</span>
+      <span id="counters" role="status">Firestore stores aggregate counts only.</span>
+    </footer>
+  </main>
+</body>
+</html>

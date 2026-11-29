@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PasteGuard</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>PasteGuard</h1>
+      <span>On-device redaction</span>
+    </header>
+    <label for="source">Selected or pasted text</label>
+    <textarea id="source" rows="5" spellcheck="false" placeholder="Paste text here"></textarea>
+    <div class="actions">
+      <button id="redact" type="button" disabled>Redact</button>
+      <button id="enable-nano" type="button" hidden>Enable Gemini Nano</button>
+    </div>
+    <p id="model" role="status"></p>
+    <label for="output">Redacted text</label>
+    <textarea id="output" rows="5" spellcheck="false" readonly></textarea>
+    <p id="status" role="status">Review the result before copying.</p>
+    <button id="copy" type="button" disabled>Copy redacted</button>
+  </main>
+</body>
+</html>

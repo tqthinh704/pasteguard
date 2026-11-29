@@ -1,0 +1,87 @@
+:root {
+  color-scheme: light;
+  font: 14px/1.45 system-ui, sans-serif;
+  color: #162c26;
+  background: #f2f7f4;
+}
+
+body {
+  width: 360px;
+  margin: 0;
+}
+
+main {
+  padding: 16px;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+header span, p {
+  color: #39564e;
+  font-size: 12px;
+}
+
+label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 650;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid #849b93;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: 12px/1.45 ui-monospace, monospace;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+button {
+  padding: 6px 12px;
+  border: 1px solid #255c4d;
+  border-radius: 6px;
+  background: #255c4d;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+#enable-nano {
+  background: transparent;
+  color: #255c4d;
+}
+
+button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid #1567a3;
+  outline-offset: 2px;
+}
+
+p {
+  margin: 6px 0 10px;
+}

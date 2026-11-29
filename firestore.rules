@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isCounter(value) {
+      return value is int && value >= 0 && value <= 9007199254740991;
+    }
+
+    function validUsage(data) {
+      return data.keys().hasAll(['regex', 'nano', 'updatedAt'])
+        && data.keys().hasOnly([
+          'regex', 'nano', 'updatedAt', 'SECRET', 'EMAIL', 'PHONE', 'CARD',
+          'IBAN', 'IP', 'CCCD', 'NATIONAL_ID', 'PERSON', 'ADDRESS', 'PROJECT', 'CUSTOMER'
+        ])
+        && isCounter(data.regex) && isCounter(data.nano)
+        && data.updatedAt == request.time
+        && isCounter(data.get('SECRET', 0))
+        && isCounter(data.get('EMAIL', 0))
+        && isCounter(data.get('PHONE', 0))
+        && isCounter(data.get('CARD', 0))
+        && isCounter(data.get('IBAN', 0))
+        && isCounter(data.get('IP', 0))
+        && isCounter(data.get('CCCD', 0))
+        && isCounter(data.get('NATIONAL_ID', 0))
+        && isCounter(data.get('PERSON', 0))
+        && isCounter(data.get('ADDRESS', 0))
+        && isCounter(data.get('PROJECT', 0))
+        && isCounter(data.get('CUSTOMER', 0));
+    }
+
+    match /usage/{uid} {
+      allow get: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validUsage(request.resource.data);
+    }
+  }
+}

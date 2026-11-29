@@ -1,0 +1,27 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      "firebase-config.example.js",
+      "**/.*",
+      "**/node_modules/**",
+      "tests/**",
+      "extension/**",
+      "scripts/**",
+      "firebase-debug*.log",
+      "*.md",
+      "LICENSE"
+    ],
+    "headers": [
+      {
+        "source": "/firebase-config.js",
+        "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+      }
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}

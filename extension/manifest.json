@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "PasteGuard",
+  "description": "Redact sensitive text on your device.",
+  "version": "2.0.0",
+  "minimum_chrome_version": "127",
+  "permissions": ["activeTab", "scripting", "contextMenus"],
+  "action": {
+    "default_title": "PasteGuard",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'none'"
+  }
+}
