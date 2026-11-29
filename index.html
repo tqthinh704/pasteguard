@@ -6,7 +6,7 @@
   <meta name="description" content="Redact credentials and personal data on your device before asking Gemini.">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#101719">
-  <title>PasteGuard · Private paste, cloud answers</title>
+  <title>PasteGuard · Review before sending to Gemini</title>
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
@@ -20,8 +20,8 @@
   <main class="shell">
     <section class="intro" aria-labelledby="title">
       <div>
-        <h1 id="title">Private paste. <em>Cloud answers.</em></h1>
-        <p>Redact sensitive details on this device, then review exactly what Gemini will see.</p>
+        <h1 id="title">Redact locally. <em>Ask Gemini.</em></h1>
+        <p>Scan for sensitive details on this device, then review the exact prompt before sending it to cloud Gemini.</p>
       </div>
       <div class="device-box">
         <div class="device-line">
@@ -47,19 +47,19 @@
           <button id="clear" class="link-button muted" type="button">Clear</button>
         </header>
         <div class="card-content compose">
-          <div class="examples" aria-label="Fake sample inputs">
+          <div class="examples" role="group" aria-label="Fictional sample inputs">
             <span>Try a sample</span>
             <button type="button" data-sample="log">Server log</button>
             <button type="button" data-sample="email">Support email</button>
             <button type="button" data-sample="contract">Contract</button>
           </div>
           <label for="paste">Pasted text</label>
-          <textarea id="paste" rows="6" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Paste a log, email, or document…" aria-describedby="length"></textarea>
-          <label for="question">Question for Gemini</label>
-          <textarea id="question" rows="2" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="What would you like to know?" aria-describedby="length"></textarea>
+          <textarea id="paste" rows="6" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Paste a log, email, or document…" aria-describedby="length" aria-errormessage="scan-status"></textarea>
+          <label for="question">Question for Gemini (optional for local scans)</label>
+          <textarea id="question" rows="2" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="What would you like to know?" aria-describedby="length" aria-errormessage="scan-status"></textarea>
           <div class="actions">
             <button type="button" id="scan" class="button primary" disabled>Scan on this device</button>
-            <span id="length" class="metadata">0 / 6,000 characters</span>
+            <span id="length" class="metadata">0 / 6,000 text units across both fields</span>
           </div>
         </div>
       </section>
@@ -70,12 +70,12 @@
           <span class="tag">On device</span>
         </header>
         <div class="card-content review">
-          <p id="scan-status" class="message" role="status">Scan your text to preview the redactions.</p>
-          <div id="preview" class="preview empty" tabindex="0" aria-label="Reviewed text and question">Your review will appear here.</div>
+          <p id="scan-status" class="message" role="status">Paste some text or load a sample to start.</p>
+          <div id="preview" class="preview empty" tabindex="0" role="region" aria-label="Reviewed text and question">Run a scan to see both fields here.</div>
           <label class="check"><input id="matches" type="checkbox" disabled> Show original matches locally</label>
-          <p class="hint">Review both fields for sensitive details the scan may have missed.</p>
+          <p id="review-hint" class="hint">Check both fields before sending. Edit any missed sensitive details and scan again.</p>
           <div class="actions">
-            <button id="send" class="button secondary" type="button" disabled>Send reviewed prompt</button>
+            <button id="send" class="button secondary" type="button" aria-describedby="review-hint model" disabled>Send reviewed prompt</button>
             <span id="model" class="metadata">Cloud setup pending</span>
           </div>
         </div>
@@ -85,12 +85,12 @@
     <div class="workspace output">
       <section class="card" aria-labelledby="payload-title">
         <header class="card-head">
-          <h2 id="payload-title">What left this device</h2>
+          <h2 id="payload-title">Cloud prompt</h2>
           <span id="payload-state" class="tag">Nothing sent</span>
         </header>
         <details id="payload-details" class="payload-details">
           <summary id="payload-summary">Exact Gemini prompt</summary>
-          <pre id="payload" class="payload" tabindex="0">Scan to see the exact prompt before you send it.</pre>
+          <pre id="payload" class="payload" tabindex="0">Add a question and scan to see the exact prompt here.</pre>
         </details>
         <div id="sent-note" class="sent-note metadata" hidden></div>
       </section>
@@ -100,7 +100,7 @@
           <label class="check"><input id="restore" type="checkbox" disabled> Restore locally</label>
         </header>
         <p id="answer-status" class="sr-only" role="status"></p>
-        <pre id="answer" class="answer">The raw cloud answer will appear here.</pre>
+        <pre id="answer" class="answer" tabindex="0">Send a reviewed prompt to see the cloud answer here.</pre>
       </section>
     </div>
     <footer class="footer">

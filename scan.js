@@ -1,9 +1,12 @@
 import { detect } from './detectors.js';
 import { nanoPrompt, parseNanoSpans } from './nano-spans.js';
-import { NANO_TYPES } from './policy.js';
+import { inputIssue, NANO_TYPES } from './policy.js';
 import { includeRepeatedValues, maskSpans, redactFields } from './redaction.js';
 
 export async function scanFields(paste, question, policy, runNano) {
+  const issue = inputIssue(paste, question, policy);
+  if (issue) throw new RangeError(issue);
+
   const enabled = new Set(policy.enabledTypes);
   const fields = [paste, question].map(text => ({
     text,
@@ -18,7 +21,15 @@ export async function scanFields(paste, question, policy, runNano) {
     const questionStart = paste.length + separator.length;
     const input = maskedPaste + separator + maskedQuestion;
     try {
-      const response = await runNano(nanoPrompt(input, nanoTypes));
+      // Keep regex review available if local inference stalls.
+      let timer;
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Nano timed out')), 12000);
+      });
+      const response = await Promise.race([
+        deadline,
+        Promise.resolve().then(() => runNano(nanoPrompt(input, nanoTypes))),
+      ]).finally(() => clearTimeout(timer));
       const { spans, rejected } = parseNanoSpans(response, input, nanoTypes);
       const pasteSpans = spans.filter(span => span.end <= paste.length);
       const questionSpans = spans.filter(span => span.start >= questionStart);

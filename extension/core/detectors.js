@@ -4,18 +4,29 @@ const SECRET_PATTERNS = [
   /(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})(?![\w-])/g,
   /(?<![\w-])AIza[A-Za-z0-9_-]{35}(?![\w-])/g,
   /(?<![\w-])xox[a-z]-[A-Za-z0-9-]{10,255}(?![\w-])/gi,
-  /(?<![\w-])(?:sk|pk|rk)_live_[A-Za-z0-9]{12,255}(?![\w-])/g,
-  /(?<![\w.-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{8,}(?![\w-])/g,
-  /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@?#<>"']+@[^\s/?#<>"']+/gi,
+  /(?<![\w-])(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{12,255}(?![\w-])/g,
+  /(?<![\w-])sk-(?:(?:proj|svcacct)-)?[A-Za-z0-9_-]{20,}(?![\w-])/g,
+  /(?<![\w-])(?:npm_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,})(?![\w-])/g,
+  /(?<![\w-])SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![\w-])/g,
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@?#<>"'\x60]+@[^\s/?#<>"'\x60]+/gi,
 ];
 
-const ASSIGNMENT = /["']?\b(?:(?:[a-z0-9]+[_-])*|api|access|auth|bearer|client|private|refresh|session)(?:key|token|secret|password|passwd|pwd)["']?[ \t]*[:=][ \t]*["']?(?<value>[A-Za-z0-9!$%&*+./=?@^_~:-]{16,})(?![\w-])/gi;
-const EMAIL = /(?<![\w.+-])[\w.!#$%&'*+/=?^`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,63}(?![\w-])/gi;
-const CARD_CANDIDATE = /(?<![\w+\d])\d(?:[ -]?\d){12,18}(?!\d|[ -]\d)/g;
-const PHONE = /(?<![\w+\d])(?:\+\d{1,3}[ .-]?(?:\(\d{1,4}\)|\d{1,4})(?:[ .-]?\d){5,11}|(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}|0\d{2}[ .-]\d{3}[ .-]?\d{3,4}|0[35789]\d{8})(?!\w|[ .-]\d)/g;
+const JWT = /(?<![\w.-])[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.(?:[A-Za-z0-9_-]+|(?![A-Za-z0-9_-]))(?![\w-]|\.[\w-])/g;
+const SECRET_LABEL = /(?:^|[_-]|api|access|auth|bearer|client|private|refresh|session)(?:key|token|secret|password|passwd|pwd)(?:[_-]?(?:key|token|secret|id))?$/i;
+const ASSIGNMENT_LABEL = /(?<![\w-])[a-z][a-z0-9_-]*["']?[ \t]*[:=][ \t]*/gi;
+const ASSIGNMENT_VALUE = /"((?:[^"\\\r\n]|\\[^\r\n])*)"|'((?:[^'\\\r\n]|\\[^\r\n])*)'|([\p{L}\p{M}\p{N}!#$%&*+./=?@^_~:\x2d]+)(?![\p{L}\p{M}\p{N}_-])/uy;
+const BEARER = /\bauthorization["']?[ \t]*[:=][ \t]*["']?bearer[ \t]+(?<token>[A-Za-z0-9._~+/-]{16,}=*)(?![\w=/-])/gi;
+const EMAIL_ATOM = "[\\p{L}\\p{M}\\p{N}!#$%&'*+/=?^_`{|}~-]";
+const DOMAIN_LABEL = '[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?';
+const EMAIL = new RegExp(
+  `(?<!${EMAIL_ATOM}|\\.)${EMAIL_ATOM}+(?:\\.${EMAIL_ATOM}+)*@${DOMAIN_LABEL}(?:\\.${DOMAIN_LABEL})*\\.(?:xn--[a-z0-9-]{2,59}|[\\p{L}][\\p{L}\\p{M}]{1,62})(?![\\p{L}\\p{M}\\p{N}_-]|\\.[\\p{L}\\p{M}\\p{N}_.-])`,
+  'giu',
+);
+const CARD_CANDIDATE = /(?<![\p{L}\p{M}\p{N}_+]|\d[ -]+)\d(?:[ -]+\d|\d){12,18}(?![\p{L}\p{M}\p{N}_]|[ -]+\d)/gu;
+const PHONE = /(?<![\p{L}\p{M}\p{N}_+]|\d[ .-])(?:\+84[ .-]?(?:\(0\)[ .-]?)?[1-9](?:[ .-]?\d){8,9}|\+(?!84)\d{1,3}[ .-]?(?:\(\d{1,4}\)|\d{1,4})(?:[ .-]?\d){5,11}|(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}|0[35789](?:[ .-]?\d){8}|02(?:[ .-]?\d){9})(?![\p{L}\p{M}\p{N}_]|[ .-]\d)/gu;
 const IPV4 = /(?<![\w.:])(?:\d{1,3}\.){3}\d{1,3}(?![\w:]|\.\d)/g;
 const IPV6 = /(?<![\w:])[0-9a-f:.]*:[0-9a-f:.]+(?:%[\w.-]+)?/gi;
-const ID = /(?<![\w+\d])(?:\d{3}-\d{2}-\d{4}|\d{12}|\d{9,11})(?!\w|[-.]\d)/g;
+const ID = /(?<![\p{L}\p{M}\p{N}_+]|\d[-.])(?:\d{3}-\d{2}-\d{4}|\d{12}|\d{9,11})(?![\p{L}\p{M}\p{N}_]|[-.]\d)/gu;
 const ID_LABEL = /(?:\bcccd|căn cước(?: công dân)?)[ \t]*(?:[:=#][ \t]*)?$/iu;
 
 // Registry formats use a two-letter country prefix, two check digits, and a fixed size.
@@ -33,7 +44,8 @@ const IBAN_LENGTH = {
 };
 
 export function isLuhn(value) {
-  if (!/^\d(?:[ -]?\d){12,18}$/.test(value)) return false;
+  value = normalizeDetectionText(value);
+  if (!/^\d(?:[ -]*\d){12,18}$/.test(value)) return false;
   const digits = value.replace(/\D/g, '');
   if (/^(\d)\1+$/.test(digits)) return false;
   let sum = 0;
@@ -46,7 +58,7 @@ export function isLuhn(value) {
 }
 
 export function isIban(value) {
-  const iban = value.replace(/ /g, '').toUpperCase();
+  const iban = normalizeDetectionText(value).replace(/ /g, '').toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(iban) ||
       IBAN_LENGTH[iban.slice(0, 2)] !== iban.length ||
       Number(iban.slice(2, 4)) < 2 || Number(iban.slice(2, 4)) > 98) return false;
@@ -58,6 +70,26 @@ export function isIban(value) {
       : (remainder * 10 + code - 48) % 97;
   }
   return remainder === 1;
+}
+
+// Fold only one-code-unit variants so all spans still index the original text.
+export function normalizeDetectionText(text) {
+  return text.replace(/[！-～\u00a0\u2007\u2009\u202f\u3000]/g, character =>
+    character >= '！' && character <= '～' ? String.fromCharCode(character.charCodeAt(0) - 0xfee0) : ' ');
+}
+
+function isJwt(value) {
+  const [header, payload, signature] = value.split('.');
+  if (header.length > 1024) return false;
+  try {
+    const decode = part => JSON.parse(atob(part.replaceAll('-', '+').replaceAll('_', '/')));
+    const data = decode(header);
+    const claims = decode(payload);
+    return claims && typeof claims === 'object' && !Array.isArray(claims) &&
+      typeof data?.alg === 'string' && Boolean(data.alg) && (Boolean(signature) || data.alg === 'none');
+  } catch {
+    return false;
+  }
 }
 
 function hasEntropy(value) {
@@ -92,15 +124,16 @@ function ibanCandidate(text, match) {
   if (!length) return '';
   const remaining = text.slice(match.index + 4, match.index + length * 2);
   const compact = `[A-Z0-9]{${length - 4}}`;
-  const groups = '(?: [A-Z0-9]{4}){' + Math.floor((length - 4) / 4) + '}';
+  const groups = '(?: +[A-Z0-9]{4}){' + Math.floor((length - 4) / 4) + '}';
   const last = (length - 4) % 4;
-  const grouped = groups + (last ? ` [A-Z0-9]{${last}}` : '');
-  const suffix = remaining.match(new RegExp(`^(?:${compact}|${grouped})(?![A-Z0-9])`, 'i'));
+  const grouped = groups + (last ? ` +[A-Z0-9]{${last}}` : '');
+  const suffix = remaining.match(new RegExp(`^(?:${compact}|${grouped})(?![\\p{L}\\p{M}\\p{N}_])`, 'iu'));
   return suffix ? match[0] + suffix[0] : '';
 }
 
 /** Return candidate spans in JavaScript UTF-16 offsets. Overlaps are resolved separately. */
 export function detect(text, enabledTypes) {
+  text = normalizeDetectionText(text);
   const spans = [];
   function add(start, value, type, confidence = 'high') {
     if (!enabledTypes || enabledTypes.has(type)) {
@@ -113,10 +146,23 @@ export function detect(text, enabledTypes) {
     }
   }
 
-  for (const pattern of SECRET_PATTERNS) find(pattern, 'SECRET');
-  for (const match of text.matchAll(ASSIGNMENT)) {
-    const value = match.groups.value;
-    if (hasEntropy(value)) add(match.index + match[0].length - value.length, value, 'SECRET');
+  if (!enabledTypes || enabledTypes.has('SECRET')) {
+    for (const pattern of SECRET_PATTERNS) find(pattern, 'SECRET');
+    find(JWT, 'SECRET', isJwt);
+    for (const match of text.matchAll(BEARER)) {
+      const { token } = match.groups;
+      if (hasEntropy(token)) add(match.index + match[0].length - token.length, token, 'SECRET');
+    }
+    for (const match of text.matchAll(ASSIGNMENT_LABEL)) {
+      if (!SECRET_LABEL.test(match[0].replace(/["' \t:=]+$/, ''))) continue;
+      ASSIGNMENT_VALUE.lastIndex = match.index + match[0].length;
+      const assignment = ASSIGNMENT_VALUE.exec(text);
+      if (!assignment) continue;
+      const value = assignment[1] ?? assignment[2] ?? assignment[3];
+      if (value.length >= 16 && hasEntropy(value)) {
+        add(assignment.index + (assignment[3] === undefined ? 1 : 0), value, 'SECRET');
+      }
+    }
   }
   find(EMAIL, 'EMAIL');
   find(CARD_CANDIDATE, 'CARD', isLuhn);
@@ -132,7 +178,7 @@ export function detect(text, enabledTypes) {
       add(match.index, address, 'IP');
     }
   }
-  for (const match of text.matchAll(/(?<!\w)[A-Z]{2}\d{2}/gi)) {
+  for (const match of text.matchAll(/(?<![\p{L}\p{M}\p{N}_])[A-Z]{2}\d{2}/giu)) {
     const value = ibanCandidate(text, match);
     if (value && isIban(value)) add(match.index, value, 'IBAN');
   }

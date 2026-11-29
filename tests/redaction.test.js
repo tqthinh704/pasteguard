@@ -97,3 +97,58 @@ test('no model call when contextual types are disabled', async () => {
   assert.equal(called, false);
   assert.deepEqual(result.redacted, ['Avery Example <[EMAIL_1]>', 'Help?']);
 });
+
+test('blank and oversized inputs stop before calling Nano', async () => {
+  const runNano = () => assert.fail('Nano should not run');
+  await assert.rejects(scanFields(' \n\t ', 'What is this?', DEFAULT_POLICY, runNano), /empty-paste/);
+  await assert.rejects(scanFields('x'.repeat(500000), '', DEFAULT_POLICY, runNano), /too-long/);
+  await assert.rejects(scanFields('x'.repeat(99), '🧪', { ...DEFAULT_POLICY, maxInputLength: 100 }, runNano), /too-long/);
+  await assert.rejects(scanFields('x'.repeat(12001), '', { ...DEFAULT_POLICY, maxInputLength: Infinity }, runNano), /too-long/);
+  const paste = 'x'.repeat(98);
+  const result = await scanFields(paste, '🧪', { ...DEFAULT_POLICY, maxInputLength: 100 });
+  assert.deepEqual(result.redacted, [paste, '🧪']);
+});
+
+test('repeats a credential across fields even when pasted with full-width characters', async () => {
+  const secret = 'F4kE-Example_8J0pTs4Rq6Bw';
+  const variant = secret.replace(/[!-~]/g, character => String.fromCharCode(character.charCodeAt(0) + 0xfee0));
+  const input = [`api_key=${variant}`, `Rotate ${secret} and ${secret}?`];
+  const result = await scanFields(...input, DEFAULT_POLICY);
+  assert.deepEqual(result.redacted, ['api_key=[SECRET_1]', 'Rotate [SECRET_2] and [SECRET_2]?']);
+  assert.deepEqual(result.redacted.map(text => rehydrate(text, result.mapping)), input);
+});
+
+test('a contextual repeat does not redact a substring of a different word', async () => {
+  const result = await scanFields('Ann filed it.', 'Did Ann or Annex file it?', DEFAULT_POLICY,
+    () => JSON.stringify({ spans: [{ type: 'PERSON', text: 'Ann', start: 0, end: 3 }] }));
+  assert.deepEqual(result.redacted, ['[PERSON_1] filed it.', 'Did [PERSON_1] or Annex file it?']);
+});
+
+test('overlapping URL, token, and email matches redact the whole range and standalone repeats', async () => {
+  const token = 'ghp_' + 'A'.repeat(36);
+  const input = [`https://${token}@storage.example.test/ticket`, `Rotate ${token}?`];
+  const result = await scanFields(...input, DEFAULT_POLICY);
+  assert.deepEqual(result.redacted, ['[SECRET_1]/ticket', 'Rotate [SECRET_2]?']);
+  assert.deepEqual(result.redacted.map(text => rehydrate(text, result.mapping)), input);
+});
+
+test('Nano spans cannot cross the synthetic field separator', async () => {
+  const result = await scanFields('Demo', 'Help?', DEFAULT_POLICY, () => JSON.stringify({
+    spans: [{ start: 0, end: 11, type: 'PROJECT', text: 'Demo\n\nQuestion' }],
+  }));
+  assert.deepEqual(result.redacted, ['Demo', 'Help?']);
+  assert.equal(result.nanoStatus, 'partial');
+});
+
+test('stalled Nano falls back to regex and ignores a late response', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let resolveNano;
+  const pending = scanFields('Mina <a@example.com>', '', DEFAULT_POLICY,
+    () => new Promise(resolve => { resolveNano = resolve; }));
+  await Promise.resolve();
+  t.mock.timers.tick(12000);
+  const result = await pending;
+  resolveNano(JSON.stringify({ spans: [{ type: 'PERSON', text: 'Mina', start: 0, end: 4 }] }));
+  assert.deepEqual(result.redacted, ['Mina <[EMAIL_1]>', '']);
+  assert.equal(result.nanoStatus, 'failed');
+});

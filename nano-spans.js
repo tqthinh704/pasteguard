@@ -1,5 +1,5 @@
 import { NANO_TYPES } from './policy.js';
-import { MASK } from './redaction.js';
+import { isWholeQuote, MASK } from './redaction.js';
 
 export function nanoPrompt(text, types) {
   return [
@@ -34,27 +34,30 @@ export function parseNanoSpans(output, input, enabledTypes = NANO_TYPES) {
       rejected++;
       continue;
     }
-    // Small on-device models often get offsets wrong; the quoted text is what we verify against the source.
-    const quote = text.trim().replace(/^["'“”‘’]+|["'“”‘’.,;:]+$/g, '');
+    const quote = text.trim();
     if (quote.length < 2 || quote.includes(MASK)) {
       rejected++;
       continue;
     }
     if (Number.isSafeInteger(offset) && Number.isSafeInteger(limit) && offset >= 0 &&
-        limit <= input.length && input.slice(offset, limit) === quote) {
+        limit <= input.length && input.slice(offset, limit) === quote &&
+        isWholeQuote(input, offset, limit)) {
       add(offset, limit, type);
       continue;
     }
-    // Re-anchor: redact every exact occurrence of the verified quote (safer than redacting none).
-    let at = input.indexOf(quote);
-    if (at === -1) {
-      rejected++;
-      continue;
+    // Try the verbatim quote before removing punctuation added by the model.
+    const bare = quote.replace(/^["'“”‘’]+|["'“”‘’.,;:]+$/g, '');
+    let found = false;
+    for (const value of new Set([quote, bare])) {
+      if (value.length < 2) continue;
+      for (let at = input.indexOf(value); at !== -1; at = input.indexOf(value, at + 1)) {
+        if (!isWholeQuote(input, at, at + value.length)) continue;
+        add(at, at + value.length, type);
+        found = true;
+      }
+      if (found) break;
     }
-    while (at !== -1) {
-      add(at, at + quote.length, type);
-      at = input.indexOf(quote, at + quote.length);
-    }
+    if (!found) rejected++;
   }
   return { spans, rejected };
 }

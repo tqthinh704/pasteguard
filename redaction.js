@@ -1,3 +1,5 @@
+import { normalizeDetectionText } from './detectors.js';
+
 const PLACEHOLDER = /\[[A-Z_]+_\d+\]/g;
 export const MASK = '■';
 
@@ -45,20 +47,40 @@ export function includeRepeatedValues(fields) {
   const values = new Map();
   for (const { text, spans } of fields) {
     for (const span of spans) {
-      const value = text.slice(span.start, span.end);
-      const known = values.get(value);
-      if (!known || priority(span) > priority(known)) values.set(value, span);
+      const original = text.slice(span.start, span.end);
+      if (!original) continue;
+      const value = span.source === 'regex' ? normalizeDetectionText(original) : original;
+      const key = `${span.source}:${value}`;
+      const known = values.get(key);
+      if (!known || priority(span) > priority(known.span)) values.set(key, { value, span });
     }
   }
   return fields.map(({ text, spans }) => {
     const repeated = [...spans];
-    for (const [value, span] of values) {
-      for (let start = text.indexOf(value); start !== -1; start = text.indexOf(value, start + 1)) {
-        repeated.push({ ...span, start, end: start + value.length });
+    const normalized = normalizeDetectionText(text);
+    for (const { value, span } of values.values()) {
+      const haystack = span.source === 'regex' ? normalized : text;
+      for (let start = haystack.indexOf(value); start !== -1; start = haystack.indexOf(value, start + 1)) {
+        const end = start + value.length;
+        if (span.source === 'nano' && !isWholeQuote(text, start, end)) continue;
+        repeated.push({ ...span, start, end });
       }
     }
     return { text, spans: mergeSpans(repeated) };
   });
+}
+
+const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u;
+const STARTS_WORD = /^[\p{L}\p{M}\p{N}_]/u;
+const ENDS_WORD = /[\p{L}\p{M}\p{N}_]$/u;
+
+export function isWholeQuote(text, start, end) {
+  const before = text.slice(Math.max(0, start - 2), start).match(/.$/su)?.[0] ?? '';
+  const after = text.slice(end, end + 2).match(/^./su)?.[0] ?? '';
+  const quote = text.slice(start, end);
+  return !/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/.test(quote) &&
+    !(WORD_CHARACTER.test(before) && STARTS_WORD.test(quote)) &&
+    !(WORD_CHARACTER.test(after) && ENDS_WORD.test(quote));
 }
 
 /** Redact fields in order, using one collision-free namespace for the entire request. */

@@ -55,6 +55,16 @@ test('rejects masked and blank spans', () => {
   ), '■ A').rejected, 2);
 });
 
+test('keeps punctuation in verbatim Nano quotes and rejects partial Unicode words', () => {
+  const name = 'Example Co.';
+  assert.deepEqual(parseNanoSpans(encode({ type: 'CUSTOMER', text: name }), name).spans.map(s => [s.start, s.end]),
+    [[0, name.length]]);
+  for (const [text, example] of [['Ann', 'Annex'], ['Cafe', 'Cafe\u0301'], ['📝\uD83D', '📝🦊']]) {
+    const result = parseNanoSpans(encode({ type: 'PERSON', text, start: 0, end: text.length }), example);
+    assert.deepEqual(result, { spans: [], rejected: 1 });
+  }
+});
+
 test('policy defaults include every detector and round-trip through Remote Config', () => {
   assert.deepEqual(DEFAULT_POLICY.enabledTypes, Object.keys(ENTITY_TYPES));
   assert.deepEqual(normalizePolicy(), DEFAULT_POLICY);
@@ -75,4 +85,14 @@ test('bad policy settings fall back to the built-in values', () => {
     pasteguard_max_input_length: '12001',
     pasteguard_enabled_entity_types: 'EMAIL, typo',
   }), DEFAULT_POLICY);
+});
+
+test('policy accepts only bounded decimal integers and tolerates an absent response', () => {
+  assert.deepEqual(normalizePolicy(null), DEFAULT_POLICY);
+  for (const value of ['0x100', '1e3', '100.0', 99, 12001, 'NaN', '']) {
+    assert.equal(normalizePolicy({ pasteguard_max_input_length: value }).maxInputLength, DEFAULT_POLICY.maxInputLength);
+  }
+  for (const value of [100, ' 12000 ']) {
+    assert.equal(normalizePolicy({ pasteguard_max_input_length: value }).maxInputLength, Number(value));
+  }
 });

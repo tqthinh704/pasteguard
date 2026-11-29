@@ -1,5 +1,5 @@
 import { selectAppCheckDebugToken } from './app-check-config.js';
-import { DEFAULT_POLICY, ENTITY_TYPES, NANO_TYPES } from './policy.js';
+import { DEFAULT_POLICY, ENTITY_TYPES, inputIssue, NANO_TYPES } from './policy.js';
 import { aggregateCounts, cloudPrompt, rehydrate } from './redaction.js';
 import { samples } from './samples.js';
 import { scanFields } from './scan.js';
@@ -19,6 +19,8 @@ let revision = 0;
 let review;
 let sent;
 let answer;
+const emptyMessage = 'Paste some text or load a sample to start.';
+const answerPlaceholder = 'Send a reviewed prompt to see the cloud answer here.';
 
 function setText(id, message) {
   ui[id].textContent = message;
@@ -32,7 +34,7 @@ function setNanoStatus(message, ready = false) {
 function refreshNanoButton() {
   ui['enable-nano'].hidden = !firebase || nanoEnabled ||
     !['available', 'downloadable', 'downloading'].includes(nanoAvailability);
-  ui['enable-nano'].disabled = Boolean(nanoLoading);
+  ui['enable-nano'].setAttribute('aria-disabled', String(Boolean(nanoLoading)));
 }
 
 async function readNanoAvailability() {
@@ -42,7 +44,7 @@ async function readNanoAvailability() {
     nanoAvailability = 'unavailable';
   }
   const status = {
-    available: 'Available',
+    available: 'Available to enable',
     downloadable: 'Download required',
     downloading: 'Downloading',
     unavailable: 'Unavailable',
@@ -81,12 +83,15 @@ function enableNano() {
 
 function updateControls() {
   const size = ui.paste.value.length + ui.question.value.length;
-  const overLimit = size > policy.maxInputLength;
-  setText('length', `${number.format(size)} / ${number.format(policy.maxInputLength)} characters`);
+  const issue = inputIssue(ui.paste.value, ui.question.value, policy);
+  const overLimit = issue === 'too-long';
+  setText('length', `${number.format(size)} / ${number.format(policy.maxInputLength)} text units across both fields`);
   ui.paste.setAttribute('aria-invalid', String(overLimit));
   ui.question.setAttribute('aria-invalid', String(overLimit));
-  ui.scan.disabled = scanBusy || overLimit || !ui.paste.value.trim();
-  ui.send.disabled = !review?.prompt || !policyReady || !firebase || sendBusy || scanBusy;
+  ui.scan.disabled = Boolean(issue);
+  ui.scan.setAttribute('aria-disabled', String(scanBusy || Boolean(issue)));
+  ui.send.disabled = !review?.prompt || !policyReady || !firebase;
+  ui.send.setAttribute('aria-disabled', String(ui.send.disabled || sendBusy || scanBusy));
   ui.matches.disabled = !review || !review.count;
   ui.restore.disabled = !answer;
 }
@@ -95,7 +100,7 @@ function renderPreview() {
   ui.preview.replaceChildren();
   ui.preview.classList.toggle('empty', !review);
   if (!review) {
-    setText('preview', 'Your review will appear here.');
+    setText('preview', 'Run a scan to see both fields here.');
     return;
   }
   const labels = ['Pasted text', 'Question'];
@@ -122,7 +127,7 @@ function renderPreview() {
       block.append(mark);
       cursor = span.end;
     }
-    block.append(text.slice(cursor) || (text.length === 0 ? 'No question entered.' : ''));
+    block.append(text.trim() ? text.slice(cursor) : 'No question entered.');
     ui.preview.append(block);
   }
 }
@@ -130,10 +135,10 @@ function renderPreview() {
 function renderPayload() {
   const showingPreview = review?.prompt && review.revision !== sent?.revision;
   const payload = showingPreview ? review.prompt : sent?.prompt;
-  setText('payload-summary', showingPreview ? 'Preview exact Gemini prompt' : 'Exact Gemini prompt');
+  setText('payload-summary', showingPreview ? 'Review exact Gemini prompt' : 'Exact Gemini prompt');
   setText('payload-state', showingPreview ? 'Preview · unsent' : sent?.status ?? 'Nothing sent');
   ui['payload-state'].dataset.active = !showingPreview && sent?.status === 'Sent';
-  setText('payload', payload ?? 'Scan with a question to preview the exact prompt before sending.');
+  setText('payload', payload ?? 'Add a question and scan to see the exact prompt here.');
   ui['sent-note'].hidden = !(showingPreview && sent);
   if (!ui['sent-note'].hidden) {
     setText('sent-note', 'This preview is for the new draft. The previous request is shown below.');
@@ -154,38 +159,51 @@ function renderAnswer() {
   setText('answer', ui.restore.checked ? rehydrate(answer.raw, answer.mapping) : answer.raw);
 }
 
+function setScanStatus(message, error = false) {
+  ui['scan-status'].dataset.error = String(error);
+  setText('scan-status', message);
+}
+
 function resetReview(message) {
   revision++;
   review = undefined;
   answer = undefined;
   ui.matches.checked = false;
   ui.restore.checked = false;
-  setText('answer', 'The raw cloud answer will appear here.');
+  setText('answer', answerPlaceholder);
   setText('answer-status', '');
-  setText('scan-status', ui.paste.value.length + ui.question.value.length > policy.maxInputLength
-    ? 'Shorten the two fields to fit the active policy limit.' : message);
+  const issue = inputIssue(ui.paste.value, ui.question.value, policy);
+  if (issue === 'too-long') {
+    setScanStatus(`Shorten the paste or question by ${number.format(ui.paste.value.length + ui.question.value.length - policy.maxInputLength)} text units before scanning.`, true);
+  } else {
+    setScanStatus(issue === 'empty-paste' ? emptyMessage : message);
+  }
   renderPreview();
   renderPayload();
   updateControls();
 }
 
 async function scan() {
-  if (ui.scan.disabled) return;
+  if (ui.scan.disabled || scanBusy) return;
   resetReview('Scanning locally…');
   scanBusy = true;
   const currentRevision = revision;
   const inputs = [ui.paste.value, ui.question.value];
   const currentPolicy = policy;
-  // If the model needs a download, finish the regex pass immediately. The user can enable Nano separately.
-  const tryNano = firebase && !nanoLoading &&
-    (nanoEnabled || nanoAvailability === 'available') &&
+  const tryNano = nanoEnabled &&
     NANO_TYPES.some(type => currentPolicy.enabledTypes.includes(type));
   updateControls();
-  const nanoReady = tryNano && await enableNano();
-  const result = await scanFields(...inputs, currentPolicy, nanoReady ? firebase.runNano : null);
-  scanBusy = false;
-  if (revision !== currentRevision) {
+  let result;
+  try {
+    result = await scanFields(...inputs, currentPolicy, tryNano ? firebase.runNano : null);
+  } catch {
+    if (revision === currentRevision) setScanStatus('Scan could not finish. Try scanning again.', true);
+    return;
+  } finally {
+    scanBusy = false;
     updateControls();
+  }
+  if (revision !== currentRevision) {
     return;
   }
   const counts = aggregateCounts(result.annotations);
@@ -199,11 +217,16 @@ async function scan() {
     done: 'Gemini Nano completed on device.',
     partial: 'Gemini Nano completed on device. Some spans could not be verified.',
     failed: 'Gemini Nano could not finish. Regex results are ready.',
-    skipped: tryNano ? 'Gemini Nano setup failed. Regex results are ready.' : 'Regex scan complete.',
+    skipped: 'Regex scan complete.',
   };
-  setText('scan-status', `${count} ${count === 1 ? 'match' : 'matches'} · ${counts.regex} regex · ${counts.nano} Nano. ${nanoNote[result.nanoStatus]}`);
+  const matchNote = count
+    ? `${count} ${count === 1 ? 'match' : 'matches'} · ${counts.regex} regex · ${counts.nano} Nano.`
+    : 'No matches found. Check both fields for details the scan may have missed.';
+  const questionNote = review.prompt ? '' : ' Add a question and scan again to prepare a cloud prompt.';
+  setScanStatus(`${matchNote} ${nanoNote[result.nanoStatus]}${questionNote}`);
   renderPreview();
   renderPayload();
+  if (review.prompt) ui['payload-details'].open = true;
   updateControls();
 
   if (firebase && count) {
@@ -216,7 +239,7 @@ async function scan() {
 }
 
 async function send() {
-  if (ui.send.disabled) return;
+  if (ui.send.disabled || scanBusy || sendBusy) return;
   sendBusy = true;
   answer = undefined;
   ui.restore.checked = false;
@@ -233,14 +256,20 @@ async function send() {
     const raw = await firebase.askCloud(request.prompt, model);
     request.status = 'Sent';
     if (review?.revision === request.revision) {
-      answer = { raw, mapping: review.mapping };
-      renderAnswer();
-      setText('answer-status', 'Gemini answer received.');
+      if (raw?.trim()) {
+        answer = { raw, mapping: review.mapping };
+        renderAnswer();
+        setText('answer-status', 'Gemini answer received.');
+      } else {
+        const message = 'Gemini returned an empty answer. Try sending the prompt again.';
+        setText('answer', message);
+        setText('answer-status', message);
+      }
     }
   } catch {
-    request.status = 'Request failed';
+    request.status = 'No answer received';
     if (review?.revision === request.revision) {
-      const message = 'Cloud request failed. Check your connection, Firebase AI Logic, App Check, and the cloud model.';
+      const message = 'No cloud answer received. Check your connection and try sending again.';
       setText('answer', message);
       setText('answer-status', message);
     }
@@ -261,7 +290,7 @@ async function initFirebase() {
       throw new Error('Incomplete Firebase configuration');
     }
   } catch {
-    setText('setup', 'Firebase setup required. Copy firebase-config.example.js to firebase-config.js and fill in your web app config and App Check site key. The regex scan is ready.');
+    setText('setup', 'Local regex scanning is ready. This copy needs Firebase setup for Gemini Nano and cloud answers. See the README for setup steps.');
     setText('model', 'Cloud setup required');
     return;
   }
@@ -272,13 +301,16 @@ async function initFirebase() {
     const { connectFirebase } = await import('./firebase.js');
     firebase = connectFirebase(config.firebaseConfig, config.appCheckSiteKey, debugToken);
   } catch {
-    setText('setup', 'Firebase could not start. Check the web app config and CDN connection. The regex scan is ready.');
+    setText('setup', 'Local regex scanning is ready. Firebase could not start. Check your connection or reload to try Gemini again.');
     setText('model', 'Cloud unavailable');
     return;
   }
   refreshNanoButton();
   const loaded = await firebase.loadPolicy().catch(() => ({ policy: DEFAULT_POLICY, source: 'Defaults' }));
-  const changed = JSON.stringify(loaded.policy) !== JSON.stringify(policy);
+  const changed = loaded.policy.cloudModel !== policy.cloudModel ||
+    loaded.policy.maxInputLength !== policy.maxInputLength ||
+    loaded.policy.enabledTypes.length !== policy.enabledTypes.length ||
+    loaded.policy.enabledTypes.some(type => !policy.enabledTypes.includes(type));
   policy = loaded.policy;
   policyReady = true;
   ui.setup.dataset.ready = true;
@@ -312,7 +344,12 @@ ui.clear.addEventListener('click', () => {
 });
 ui.matches.addEventListener('change', renderPreview);
 ui.restore.addEventListener('change', renderAnswer);
-ui['enable-nano'].addEventListener('click', enableNano);
+ui['enable-nano'].addEventListener('click', async () => {
+  if (nanoLoading || nanoEnabled) return;
+  const hadFocus = document.activeElement === ui['enable-nano'];
+  if (await enableNano() && hadFocus &&
+      [document.body, ui['enable-nano']].includes(document.activeElement)) ui.paste.focus();
+});
 ui.scan.addEventListener('click', scan);
 ui.send.addEventListener('click', send);
 
